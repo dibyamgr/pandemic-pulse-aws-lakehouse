@@ -20,7 +20,7 @@ This project demonstrates practical experience in cloud data engineering, ETL de
 
 ## Architecture
 
-![PandemicPulse AWS Architecture](docs/images/Architecture_diagram.png)
+![PandemicPulse AWS Architecture](docs/Architecture_diagram.png)
 
 ---
 
