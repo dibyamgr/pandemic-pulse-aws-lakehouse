@@ -76,25 +76,61 @@ def validate_cases_fact(
             f"{missing_keys} missing keys"
         )
 
-
 def validate_testing_fact(
     dataframe: DataFrame,
 ) -> None:
     """
-    Validate the daily testing fact table.
+    Validate calculated testing metrics.
+
+    NULL positivity rates are allowed because some
+    source records do not support a valid calculation.
     """
 
+    # Find non-null rates outside the expected range.
     invalid_rates = (
         dataframe
         .filter(
-            (F.col("positivity_rate") < 0)
-            | (F.col("positivity_rate") > 1)
+            F.col("positivity_rate").isNotNull()
+            & (
+                (F.col("positivity_rate") < 0)
+                | (F.col("positivity_rate") > 1)
+            )
         )
         .count()
     )
 
+    # These indicate a transformation error and should fail.
     if invalid_rates > 0:
         raise ValueError(
             f"Testing fact contains "
-            f"{invalid_rates} invalid rates"
+            f"{invalid_rates} invalid non-null rates"
+        )
+
+    # Count source records for which positivity could not be derived.
+    null_rates = (
+        dataframe
+        .filter(
+            F.col("positivity_rate").isNull()
+        )
+        .count()
+    )
+
+    print(
+        f"Testing fact contains {null_rates} "
+        "rows with unavailable positivity rates."
+    )
+
+    # Ensure daily tests were not calculated as negative.
+    negative_tests = (
+        dataframe
+        .filter(
+            F.col("new_tests") < 0
+        )
+        .count()
+    )
+
+    if negative_tests > 0:
+        raise ValueError(
+            f"Testing fact contains "
+            f"{negative_tests} negative new_tests values"
         )

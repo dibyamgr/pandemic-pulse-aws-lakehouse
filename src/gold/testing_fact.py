@@ -1,11 +1,3 @@
-from pyspark.sql import DataFrame
-from pyspark.sql import Window
-from pyspark.sql import functions as F
-
-from src.common.transformations import (
-    create_date_id,
-)
-
 """
 Daily tests are calculated from cumulative tests:
     Daily tests are calculated from cumulative tests:
@@ -19,14 +11,24 @@ The project’s positivity rate is:
     positivity_rate = 0.20
 """
 
+from pyspark.sql import DataFrame
+from pyspark.sql import Window
+from pyspark.sql import functions as F
+
+from src.common.transformations import create_date_id
+
+
 def build_testing_fact(
     testing: DataFrame,
 ) -> DataFrame:
     """
-    Create daily testing and positivity metrics.
+    Create daily testing metrics.
+
+    Invalid positivity values are stored as NULL
+    instead of failing the whole pipeline.
     """
 
-    # Order testing rows independently for each state.
+    # Process every state's records in date order.
     state_window = (
         Window
         .partitionBy("state_code")
@@ -36,21 +38,21 @@ def build_testing_fact(
     fact_testing = (
         testing
 
-        # Create the date dimension foreign key.
+        # Create the date dimension key.
         .withColumn(
             "date_id",
             create_date_id("full_date"),
         )
 
-        # Get the previous cumulative test total.
+        # Get the previous cumulative testing total.
         .withColumn(
             "previous_tests",
-            F.lag(
-                "tests_total_cum"
-            ).over(state_window),
+            F.lag("tests_total_cum").over(
+                state_window
+            ),
         )
 
-        # Calculate newly reported tests.
+        # Calculate tests reported since the previous row.
         .withColumn(
             "new_tests",
             F.when(
@@ -65,14 +67,31 @@ def build_testing_fact(
             ),
         )
 
-        # Calculate cumulative positivity.
-        # Avoid division when the total is zero.
+        # A valid positivity calculation requires:
+        # 1. Total tests greater than zero
+        # 2. Positive tests not negative
+        # 3. Positive tests no greater than total tests
+        .withColumn(
+            "is_valid_positivity",
+            (
+                (F.col("tests_total_cum") > 0)
+                & (F.col("tests_pos_cum") >= 0)
+                & (
+                    F.col("tests_pos_cum")
+                    <= F.col("tests_total_cum")
+                )
+            ),
+        )
+
+        # Calculate positivity only for logically valid rows.
         .withColumn(
             "positivity_rate",
             F.when(
-                F.col("tests_total_cum") > 0,
-                F.col("tests_pos_cum").cast("double")
-                / F.col("tests_total_cum").cast("double"),
+                F.col("is_valid_positivity"),
+                (
+                    F.col("tests_pos_cum").cast("double")
+                    / F.col("tests_total_cum").cast("double")
+                ),
             ).otherwise(
                 F.lit(None).cast("double")
             ),
