@@ -90,14 +90,27 @@ SELECT
     c.new_deaths,
     t.tests_total_cum,
     t.new_tests,
-    t.positivity_rate
+    ROUND(t.positivity_rate * 100, 2) AS positivity_rate_percent
 FROM covid_gold.fact_cases_state_daily c
+
 JOIN covid_gold.dim_date d
     ON d.date_id = c.date_id
+
 JOIN covid_gold.dim_state s
     ON s.state_code = c.state_code
-LEFT JOIN covid_gold.fact_testing_state_daily t
+
+JOIN covid_gold.fact_testing_state_daily t
     ON t.date_id = c.date_id
    AND t.state_code = c.state_code
-ORDER BY d.full_date, s.state_name
-LIMIT 50;
+
+WHERE t.tests_total_cum IS NOT NULL
+  AND t.tests_total_cum > 0
+  AND t.new_tests IS NOT NULL
+  AND t.positivity_rate IS NOT NULL
+  AND c.cases_cum IS NOT NULL
+
+ORDER BY
+    d.full_date DESC,
+    c.new_cases DESC
+
+LIMIT 100;
