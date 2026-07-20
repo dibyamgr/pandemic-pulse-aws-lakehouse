@@ -24,54 +24,58 @@ def run_gold_pipeline(
     gold_path: str,
 ) -> None:
     """
-    Run the complete Silver-to-Gold-pipeline.
+    Run the complete Silver-to-Gold pipeline.
     """
 
-    # Read the standardized cases from Silver
+    print("Reading Silver datasets...")
+
     cases = spark.read.parquet(
         f"{silver_path}/cases_standardized"
     )
 
-    # Read the standardized testing data from Silver
     testing = spark.read.parquet(
         f"{silver_path}/testing_standardized"
     )
 
-    # Build the two dimensions
-    dim_date = build_date_dimension(cases, testing)
+    print("Building Gold dimensions...")
 
-    dim_state = build_state_dimension(cases, testing)
+    dim_date = build_date_dimension(
+        cases,
+        testing,
+    )
 
-    # Build the two facts
+    dim_state = build_state_dimension(
+        cases,
+        testing,
+    )
+
+    print("Building Gold facts...")
+
     fact_cases = build_cases_fact(cases)
-
     fact_testing = build_testing_fact(testing)
 
-    # Validate data before writing
-    validate_dimensions(dim_date, dim_state)
+    print("Validating Gold datasets...")
+
+    validate_dimensions(
+        dim_date,
+        dim_state,
+    )
 
     validate_cases_fact(fact_cases)
     validate_testing_fact(fact_testing)
 
-    #  Write the small date dimension
-    (
-        dim_date.write
-        .mode("overwrite")
-        .parquet(
-            f"{gold_path}/dim_date"
-        )
+    print("Writing Gold dimensions...")
+
+    dim_date.write.mode("overwrite").parquet(
+        f"{gold_path}/dim_date"
     )
 
-    # Write the small state dimension
-    (
-        dim_state.write
-        .mode("overwrite")
-        .parquet(
-            f"{gold_path}/dim_state"
-        )
+    dim_state.write.mode("overwrite").parquet(
+        f"{gold_path}/dim_state"
     )
 
-    # Partition case facts by state
+    print("Writing Gold fact tables...")
+
     (
         fact_cases.write
         .mode("overwrite")
@@ -81,7 +85,6 @@ def run_gold_pipeline(
         )
     )
 
-    # Partition testing facts by state
     (
         fact_testing.write
         .mode("overwrite")
@@ -91,7 +94,5 @@ def run_gold_pipeline(
         )
     )
 
-    print(
-        "Gold pipeline completed successfully."
-    )
+    print("Gold pipeline completed successfully.")
 

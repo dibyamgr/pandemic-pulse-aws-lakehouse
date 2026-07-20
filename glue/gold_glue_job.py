@@ -60,7 +60,7 @@ gold_path = (
 
 # Run the reusable Gold pipeline.
 run_gold_pipeline(
-    spark=spark,
+    spark=spark, 
     silver_path=silver_path,
     gold_path=gold_path,
 )
